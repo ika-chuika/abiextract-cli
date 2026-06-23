@@ -1,0 +1,16 @@
+[project]
+name = "abiextract-cli"
+version = "0.1.0"
+description = "Extract function selectors and event topics from ABI JSON files."
+authors = [{ name = "Takumi Ng" }]
+requires-python = ">=3.10"
+
+[project.scripts]
+abiextract = "abiextract.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["abiextract"]
