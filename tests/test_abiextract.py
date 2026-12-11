@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from abiextract.abi import collect, function_selectors, keccak256, signature
+from abiextract.abi import collect, function_selectors, keccak256, load_abi, signature
 from abiextract.cli import main
 from abiextract.store import SelectorStore
 
@@ -69,6 +69,21 @@ class SignatureTest(unittest.TestCase):
         self.assertEqual(signature(entry), "fill((uint256,address))")
 
 
+class LoadAbiTest(unittest.TestCase):
+    def test_missing_abi_key_is_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "artifact.json"
+            path.write_text(json.dumps({"contractName": "Token"}), encoding="utf-8")
+            self.assertEqual(load_abi(path), [])
+
+    def test_non_array_payload_raises(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "broken.json"
+            path.write_text(json.dumps("not an abi"), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_abi(path)
+
+
 class CollectTest(unittest.TestCase):
     def test_kinds_and_names(self):
         records = collect(SAMPLE_ABI)
@@ -79,6 +94,22 @@ class CollectTest(unittest.TestCase):
         rows = function_selectors(SAMPLE_ABI)
         self.assertEqual(len(rows), 2)
         self.assertTrue(all(len(row["hash"]) == 8 for row in rows))
+
+    def test_tuple_selector_hash_length(self):
+        entry = {
+            "type": "function",
+            "name": "fill",
+            "inputs": [
+                {
+                    "type": "tuple",
+                    "name": "order",
+                    "components": [{"type": "uint256", "name": "id"}],
+                }
+            ],
+        }
+        rows = function_selectors([entry])
+        self.assertEqual(rows[0]["signature"], "fill((uint256))")
+        self.assertEqual(len(rows[0]["hash"]), 8)
 
 
 class StoreTest(unittest.TestCase):
@@ -93,6 +124,15 @@ class StoreTest(unittest.TestCase):
                 rows = store.all()
             self.assertEqual(len(rows), 3)
             self.assertEqual(rows[0]["source"], "token.abi.json")
+
+    def test_save_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "selectors.sqlite3"
+            records = collect(SAMPLE_ABI)
+            with SelectorStore(path) as store:
+                store.save(records, source="token.abi.json")
+                store.save(records, source="token.abi.json")
+                self.assertEqual(store.count(), 3)
 
 
 class CliTest(unittest.TestCase):
